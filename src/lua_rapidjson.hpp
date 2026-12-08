@@ -174,6 +174,14 @@ extern LUA_RAPIDJSON_LINKAGE {
   #define LUA_RAPIDJSON_DEFAULT_DEPTH 32
 #endif
 
+/*
+** Limit to the decoding of nested arrays/objects. The parser recurses once per
+** level of nesting, so input without a bound can exhaust the native stack.
+*/
+#if !defined(LUA_RAPIDJSON_DECODE_DEPTH)
+  #define LUA_RAPIDJSON_DECODE_DEPTH 32
+#endif
+
 /* Default character encoding */
 #define LUA_RAPIDJSON_SOURCE rapidjson::UTF8<>
 #define LUA_RAPIDJSON_TARGET rapidjson::UTF8<>
@@ -624,7 +632,14 @@ public:
       return true;
     }
 
+    /* True once another level of nesting would pass LUA_RAPIDJSON_DECODE_DEPTH */
+    RAPIDJSON_FORCEINLINE bool TooDeep() const {
+      return stack_.GetSize() >= static_cast<size_t>(LUA_RAPIDJSON_DECODE_DEPTH) * sizeof(Ctx);
+    }
+
     RAPIDJSON_FORCEINLINE bool StartObject() {
+      if (TooDeep())
+        return false;
 #if !defined(LUA_RAPIDJSON_UNSAFE)
       if (lua_checkstack(L, 2)) {  // ensure room on the stack
 #endif
@@ -659,6 +674,8 @@ public:
     }
 
     RAPIDJSON_FORCEINLINE bool StartArray() {
+      if (TooDeep())
+        return false;
 #if !defined(LUA_RAPIDJSON_UNSAFE)
       if (lua_checkstack(L, 2)) { /* ensure room on the stack */
 #endif
